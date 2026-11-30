@@ -43,9 +43,8 @@ export const styles = StyleSheet.create({
   filterTextActive: { fontWeight: "700", color: COLORS.navy },
   settingsButton: { backgroundColor: COLORS.navy, borderRadius: 22, paddingVertical: 9, paddingHorizontal: 10, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   settingsText: { fontWeight: "700", fontSize: 11, color: COLORS.white },
-  resultRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  resultTitle: { fontWeight: "700", color: COLORS.navy, fontSize: 12 },
-  resultCount: { color: COLORS.secondaryText, fontSize: 11 },
+  resultRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginBottom: 15, marginTop: 5, },
+  resultCount: { color: COLORS.secondaryText, fontSize: 11, textAlign: "center" },
 
   // 버튼 색 규칙: 주요 확인/생성은 navy, 선택 필터는 mint + slate,
   // 보조/취소는 white + border, 비활성화는 opacity만 낮춘다.

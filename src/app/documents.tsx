@@ -520,8 +520,7 @@ export default function DocumentsScreen() {
         </View>
 
         <View style={styles.resultRow}>
-          <Text style={styles.resultTitle}>{filter === "all" ? "전체 문서" : filter === "ungrouped" ? "미분류" : groups.find(g => g.doc_group_id === filter)?.group_name ?? "그룹"}</Text>
-          <Text style={styles.resultCount}>{visibleDocuments.length}개</Text>
+          <Text style={styles.resultCount}>현재 그룹내 문서: {visibleDocuments.length}개</Text>
         </View>
 
         {/* 첫 번째 칸은 항상 문서 추가. 필터가 그룹이면 자동 배정된다. */}
@@ -573,21 +572,6 @@ export default function DocumentsScreen() {
             );
           })}
         </View>
-
-        {/* 사진 1: 빈 결과에서 '전체 문서 보기'로 즉시 돌아가기 */}
-        {isLoading ? <ActivityIndicator style={styles.loading} color={COLORS.navy} /> :
-          visibleDocuments.length === 0 && typeof filter !== "number" ? (
-            <View style={styles.emptyState}>
-              <View style={styles.emptyCircle}><Text style={styles.emptyIcon}>⌕</Text></View>
-              <Text style={styles.emptyTitle}>{documents.length === 0 ? "아직 문서가 없어요" : "검색 결과가 없어요"}</Text>
-              <Text style={styles.emptyDescription}>{documents.length === 0 ? "새 문서를 추가해보세요." : "다른 검색어를 입력해보세요."}</Text>
-              {(filter !== "all" || !!search) && (
-                <Pressable style={styles.showAllButton} onPress={showAllDocuments}>
-                  <Text style={styles.showAllText}>전체 문서 보기</Text>
-                </Pressable>
-              )}
-            </View>
-          ) : null}
       </ScrollView>
 
       {/* 기존 마이페이지 이동 버튼 / 높이 유지 */}
