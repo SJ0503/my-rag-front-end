@@ -1,7 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -11,7 +10,7 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
+  useWindowDimensions
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -34,20 +33,11 @@ import {
   type DocumentGroup,
 } from "@/services/documentGroupApi";
 import { styles } from "@/styles/documents.styles";
+import { getDocumentSearchScore } from "@/utils/documentSearch";
 
-/** 파일 형식의 대표색을 파스텔톤으로 통일한다. */
-function getFileTypeColors(fileType: string) {
-  switch (fileType.replace(/^\./, "").toLowerCase()) {
-    case "pdf": return { foreground: COLORS.pdf, background: COLORS.pdfBg };
-    case "doc":
-    case "docx": return { foreground: COLORS.docx, background: COLORS.docxBg };
-    case "ppt":
-    case "pptx": return { foreground: COLORS.pptx, background: COLORS.pptxBg };
-    case "xls":
-    case "xlsx": return { foreground: COLORS.xlsx, background: COLORS.xlsxBg };
-    default: return { foreground: COLORS.slate, background: COLORS.mint };
-  }
-}
+import DocumentGrid from "@/components/documents/DocumentGrid";
+import BottomNavigation from "@/components/navigation/BottomNavigation";
+import { dateLabel } from "@/utils/documentFormat";
 
 type Filter = "all" | "ungrouped" | number;
 type SortOrder = "newest" | "oldest" | "az" | "za";
@@ -61,14 +51,6 @@ const SORT_NAMES: Record<SortOrder, string> = {
   az: "가나다순 ↑",
   za: "가나다순 ↓",
 };
-
-// ISO 날짜(2026-11-30T...)를 YY.MM.DD(26.11.30)로 표현.
-// Date 객체로 변환하지 않아 시간대 때문에 날짜가 변경되지 않는다.
-const dateLabel = (date: string) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
-  return match ? `${match[1].slice(2)}.${match[2]}.${match[3]}` : "";
-};
-
 export default function DocumentsScreen() {
   const { width } = useWindowDimensions();
   const tileWidth = Math.max(76, (width - 40 - 20) / 3);
@@ -90,7 +72,20 @@ export default function DocumentsScreen() {
   const [filter, setFilter] = useState<Filter>("all");
 
   // 한 개의 바텀시트에서 화면만 전환한다. 여러 Modal이 겹치지 않는다.
-  const [sheet, setSheet] = useState<Sheet>("none");
+  // 모달 표시 여부 및 현재 화면
+  const [sheet, setSheetState] = useState<Sheet>("none");
+
+  // 닫히는 애니메이션 동안 마지막 화면 내용을 유지
+  const [sheetContent, setSheetContent] = useState<Sheet>("none");
+
+  // 기존 setSheet 호출을 그대로 사용할 수 있도록 처리
+  const setSheet = (next: Sheet) => {
+    if (next !== "none") {
+      setSheetContent(next);
+    }
+
+    setSheetState(next);
+  };
   const [activeDocument, setActiveDocument] = useState<MyDocument | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [draftGroupId, setDraftGroupId] = useState<number | null>(null);
@@ -204,23 +199,59 @@ export default function DocumentsScreen() {
   };
 
   /** 정렬과 검색은 서버 데이터 변경 없이 화면에서만 처리한다. */
+
+  /** 검색 정확도 우선, 동일 점수는 기존 정렬 기준 사용 */
   const visibleDocuments = useMemo(() => {
-    const keyword = search.trim().toLocaleLowerCase();
-    return documents.filter(doc => {
-      const matchesKeyword = !keyword ||
-        doc.title.toLocaleLowerCase().includes(keyword) ||
-        doc.original_filename.toLocaleLowerCase().includes(keyword);
-      const ids = doc.group_ids ?? [];
-      const matchesGroup = filter === "all" ||
-        (filter === "ungrouped" ? ids.length === 0 : ids.includes(filter));
-      return matchesKeyword && matchesGroup;
-    }).sort((a, b) => {
-      if (sortOrder === "az") return a.title.localeCompare(b.title, "ko");
-      if (sortOrder === "za") return b.title.localeCompare(a.title, "ko");
-      const diff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    const keyword = search.trim().normalize("NFC");
+
+    const compareDocuments = (a: MyDocument, b: MyDocument) => {
+      if (sortOrder === "az") {
+        return a.title.localeCompare(b.title, "ko");
+      }
+
+      if (sortOrder === "za") {
+        return b.title.localeCompare(a.title, "ko");
+      }
+
+      const diff =
+        new Date(b.created_at).getTime() -
+        new Date(a.created_at).getTime();
+
       const order = diff || b.document_id - a.document_id;
+
       return sortOrder === "newest" ? order : -order;
-    });
+    };
+
+    return documents
+      .map(doc => ({
+        doc,
+        score: keyword
+          ? getDocumentSearchScore(
+            doc.title,
+            doc.original_filename,
+            keyword
+          )
+          : 0,
+      }))
+      .filter(({ doc, score }) => {
+        const groupIds = doc.group_ids ?? [];
+
+        const matchesGroup =
+          filter === "all" ||
+          (filter === "ungrouped"
+            ? groupIds.length === 0
+            : groupIds.includes(filter));
+
+        return matchesGroup && (!keyword || score > 0);
+      })
+      .sort((a, b) => {
+        if (keyword && a.score !== b.score) {
+          return b.score - a.score;
+        }
+
+        return compareDocuments(a.doc, b.doc);
+      })
+      .map(({ doc }) => doc);
   }, [documents, search, filter, sortOrder]);
 
   /** 검색 결과가 없을 때 전체 문서로 빠르게 돌아간다. */
@@ -451,12 +482,22 @@ export default function DocumentsScreen() {
         <Text style={styles.title}>내 문서</Text>
         <Text style={styles.subtitle}>무엇을 학습해볼까요?</Text>
 
+        {/* 정렬 메뉴가 열렸을 때 바깥 영역 터치로 닫기 */}
+        {isSortOpen && (
+          <Pressable
+            style={styles.sortDismissLayer}
+            onPress={() => setIsSortOpen(false)}
+            accessibilityLabel="정렬 메뉴 닫기"
+          />
+        )}
+
         {/* 검색 / 정렬. 정렬 메뉴는 레이아웃을 밀지 않고 위에 덮어 표시 */}
         <View style={styles.controlsWrapper}>
           <View style={styles.controlsRow}>
             <View style={styles.searchBox}>
               <Text style={styles.searchIcon}>⌕</Text>
               <TextInput value={search} onChangeText={setSearch}
+                onFocus={() => setIsSortOpen(false)}
                 style={styles.searchInput} placeholder="문서 검색" placeholderTextColor={COLORS.secondaryText}
                 returnKeyType="search" />
               {!!search && <Pressable onPress={() => setSearch("")} hitSlop={8}>
@@ -524,71 +565,28 @@ export default function DocumentsScreen() {
         </View>
 
         {/* 첫 번째 칸은 항상 문서 추가. 필터가 그룹이면 자동 배정된다. */}
-        <View style={styles.grid}>
-          <View style={[styles.tileColumn, { width: tileWidth }]}>
-            <Pressable style={[styles.tileCard, styles.addTile]} onPress={handleAddTile} disabled={isUploading}>
-              {isUploading ? <ActivityIndicator color={COLORS.slate} /> :
-                <View style={styles.addIconCircle}><Text style={styles.addIcon}>+</Text></View>}
-              <Text style={styles.addText}>{isUploading ? "업로드 중" : "새 문서 추가"}</Text>
-            </Pressable>
-            <View style={styles.tileMeta} />
-          </View>
-          {visibleDocuments.map(doc => {
-            const group = groups.find(g => (doc.group_ids ?? []).includes(g.doc_group_id));
-            const fileColors = getFileTypeColors(doc.file_type);
-            return (
-              <View key={doc.document_id} style={[styles.tileColumn, { width: tileWidth }]}>
-                <Pressable style={styles.tileCard} onPress={() => router.push(`/documents/${doc.document_id}`)}>
-                  {/* 실제 파일 유형별 대표색을 아이콘과 배경에 동시에 적용 */}
-                  <View style={[styles.fileEmblem, { backgroundColor: fileColors.background }]}>
-                    <Text style={[styles.fileGlyph, { color: fileColors.foreground }]}>▤</Text>
-                    <Text style={[styles.fileExtension, { color: fileColors.foreground }]}>{doc.file_type.toUpperCase()}</Text>
-                  </View>
-                  {/* 더보기는 카드 오른쪽 상단에 유지하고 상단 여백만 소폭 조정 */}
-                  <Pressable style={styles.moreButton} hitSlop={8} accessibilityLabel="문서 더보기"
-                    onPress={event => { event.stopPropagation(); openDocumentSheet(doc); }}>
-                    <Text style={styles.moreText}>⋮</Text>
-                  </Pressable>
-                  {/* 그룹 이름: 카드 왼쪽 상단 */}
-                  {group && (
-                    <View style={styles.groupBadge} pointerEvents="none">
-                      <Text style={styles.groupBadgeText} numberOfLines={1}>
-                        {group.group_name}
-                      </Text>
-                    </View>
-                  )}
-                  {/* 날짜: 카드 내부의 오른쪽 하단 */}
-                  <Text style={styles.tileDate} pointerEvents="none">
-                    {dateLabel(doc.created_at)}
-                  </Text>
-                </Pressable>
-                {/* 파일명은 카드 아래 가운데 정렬 */}
-                <View style={styles.tileMeta}>
-                  <Text style={styles.tileTitle} numberOfLines={2}>
-                    {doc.title}
-                  </Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
+        <DocumentGrid
+          documents={visibleDocuments}
+          groups={groups}
+          tileWidth={tileWidth}
+          isUploading={isUploading}
+          onAddDocument={handleAddTile}
+          onOpenDocument={doc => {
+            router.push(`/documents/${doc.document_id}`);
+          }}
+          onMoreDocument={openDocumentSheet}
+        />
       </ScrollView>
 
       {/* 기존 마이페이지 이동 버튼 / 높이 유지 */}
-      <View style={styles.bottomNavigation}>
-        <View style={styles.navigationItem}>
-          <Text style={styles.activeNavigationIcon}>▣</Text>
-          <Text style={styles.activeNavigationText}>내 문서</Text>
-        </View>
-        <Pressable style={styles.navigationItem} onPress={() => router.replace("/mypage")}>
-          <Text style={styles.navigationIcon}>♙</Text>
-          <Text style={styles.navigationText}>마이페이지</Text>
-        </Pressable>
-      </View>
+      <BottomNavigation activeTab="documents" />
 
       {/* 모든 하위 화면은 한 개의 가운데 모달 안에서 전환된다. 바깥 터치로 닫기 가능 */}
       <Modal visible={sheet !== "none"} transparent animationType="fade"
-        presentationStyle="overFullScreen" onRequestClose={closeSheet} onDismiss={openPendingPicker} >
+        presentationStyle="overFullScreen" onRequestClose={closeSheet} onDismiss={() => {
+          setSheetContent("none");
+          openPendingPicker();
+        }} >
         <KeyboardAvoidingView
           style={[styles.sheetRoot, styles.sheetRootCentered]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -596,7 +594,7 @@ export default function DocumentsScreen() {
           <View style={[styles.sheetContainer, styles.sheetContainerCentered]}>
             {/* 모든 기능은 같은 중앙 모달에서 자연스럽게 이어진다. */}
 
-            {sheet === "groups" && <>
+            {sheetContent === "groups" && <>
               <Text style={styles.sheetTitle}>{editingGroup ? "그룹 이름 변경" : "그룹 관리"}</Text>
               <Text style={styles.sheetSubtitle}>{editingGroup ? "그룹 이름을 바꾸면 문서 분류에도 반영돼요." : "그룹을 만들거나, 그룹을 선택해 여러 문서를 추가하세요."}</Text>
               <View style={styles.groupEntryRow}>
@@ -618,15 +616,13 @@ export default function DocumentsScreen() {
                   </Pressable>
                 ))}
               </View>
-              <Pressable style={[styles.sheetPrimaryButton, { flex: 0, width: "100%" },
-              isBusy && styles.buttonDisabled,]
-              } onPress={closeSheet} disabled={isBusy}>
-                <Text style={styles.sheetPrimaryText}>완료</Text>
+              <Pressable style={styles.sheetPlainButton} onPress={closeSheet}>
+                <Text style={styles.sheetPlainText}>닫기</Text>
               </Pressable>
             </>}
 
             {/* 사용자 정의 그룹에서만: 새 문서 업로드 또는 기존 문서 여러 개 선택 */}
-            {sheet === "addChoice" && bulkGroupId !== null && <>
+            {sheetContent === "addChoice" && bulkGroupId !== null && <>
               <Text style={styles.sheetTitle}>그룹에 문서 추가</Text>
               <Text style={styles.sheetSubtitle}>
                 ‘{groups.find(g => g.doc_group_id === bulkGroupId)?.group_name}’에 추가할 문서를 선택하세요.
@@ -649,7 +645,7 @@ export default function DocumentsScreen() {
             </>}
 
             {/* 그룹 관리에서 선택하거나 문서 추가 메뉴에서 들어오는 복수 선택 */}
-            {sheet === "bulkPick" && bulkGroupId !== null && <>
+            {sheetContent === "bulkPick" && bulkGroupId !== null && <>
               <Text style={styles.sheetTitle}>기존 문서 선택</Text>
               <Text style={styles.sheetSubtitle}>
                 {groups.find(g => g.doc_group_id === bulkGroupId)?.group_name} 그룹에 넣을 문서를 모두 선택하세요.
@@ -685,7 +681,7 @@ export default function DocumentsScreen() {
               </View>
             </>}
 
-            {sheet === "document" && activeDocument && <>
+            {sheetContent === "document" && activeDocument && <>
               <Text style={styles.sheetTitle} numberOfLines={1}>{activeDocument.title}</Text>
               <Text style={styles.sheetSubtitle}>{activeDocument.file_type.toUpperCase()} · {dateLabel(activeDocument.created_at)}</Text>
               <Pressable style={styles.sheetActionRow} onPress={openAssignmentSheet}>
@@ -712,7 +708,7 @@ export default function DocumentsScreen() {
               </Pressable>
             </>}
 
-            {sheet === "rename" && activeDocument && <>
+            {sheetContent === "rename" && activeDocument && <>
               <Text style={styles.sheetTitle}>이름 변경</Text>
               <Text style={styles.sheetSubtitle} numberOfLines={1}>{activeDocument.title}</Text>
               <TextInput style={styles.renameInput} value={editingTitle}
@@ -730,7 +726,7 @@ export default function DocumentsScreen() {
               </View>
             </>}
 
-            {sheet === "assign" && activeDocument && <>
+            {sheetContent === "assign" && activeDocument && <>
               <Text style={styles.sheetTitle}>그룹 지정</Text>
               <Text style={styles.sheetSubtitle} numberOfLines={1}>{activeDocument.title}</Text>
               <View style={styles.sheetChipWrap}>

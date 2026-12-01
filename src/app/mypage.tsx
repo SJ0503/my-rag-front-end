@@ -1,16 +1,15 @@
 
-import { router } from "expo-router";
 import {
-    ActivityIndicator,
-    Pressable,
-    Text,
-    View,
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
 } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import BottomNavigation from "@/components/navigation/BottomNavigation";
 import { useLogout } from "@/hooks/auth/useLogout";
-import { styles as navStyles } from "@/styles/documents.styles";
 import { styles } from "@/styles/mypage.styles";
 
 export default function MyPageScreen() {
@@ -47,30 +46,7 @@ export default function MyPageScreen() {
       </View>
 
       {/* 하단 네비게이션 */}
-      <View style={navStyles.bottomNavigation}>
-        {/* 내 문서로 이동 */}
-        <Pressable
-          style={navStyles.navigationItem}
-          onPress={() => router.replace("/documents")}
-          accessibilityRole="button"
-          accessibilityLabel="내 문서"
-        >
-          <Text style={navStyles.navigationIcon}>▣</Text>
-          <Text style={navStyles.navigationText}>
-            내 문서
-          </Text>
-        </Pressable>
-
-        {/* 현재 화면: 마이페이지 */}
-        <View style={navStyles.navigationItem}>
-          <Text style={navStyles.activeNavigationIcon}>
-            ♙
-          </Text>
-          <Text style={navStyles.activeNavigationText}>
-            마이페이지
-          </Text>
-        </View>
-      </View>
+    <BottomNavigation activeTab="mypage" />
     </SafeAreaView>
   );
 }
