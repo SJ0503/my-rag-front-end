@@ -1,14 +1,14 @@
 
 import {
-    getAccessToken,
-    getRefreshToken,
-    removeAuthTokens,
-    saveAuthTokens,
+  getAccessToken,
+  getRefreshToken,
+  removeAuthTokens,
+  saveAuthTokens,
 } from "@/storage/authStorage";
 
 import {
-    getMyProfile,
-    refreshAuthTokens,
+  getMyProfile,
+  refreshAuthTokens,
 } from "@/services/authApi";
 
 import { ApiHttpError } from "@/services/appClient";
@@ -38,7 +38,6 @@ export async function refreshAccessToken(): Promise<string> {
 
         // 새 Access/Refresh Token 저장
         await saveAuthTokens(tokens);
-
         console.log("[Auth] 토큰 재발급 성공");
 
         return tokens.access_token;

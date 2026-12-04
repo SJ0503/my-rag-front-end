@@ -15,7 +15,7 @@ import { loginWithGoogle } from "@/services/authApi";
 import { router } from "expo-router";
 
 import { saveAuthTokens } from "@/storage/authStorage";
-
+import * as Clipboard from "expo-clipboard";
 
 // Google 로그인 설정 여부
 let isConfigured = false;
@@ -77,37 +77,34 @@ export function useGoogleLogin() {
             console.log("[Google] FastAPI 로그인 요청 시작");
 
             const result = await loginWithGoogle(idToken);
-
-            console.log("[TEST-1] FastAPI 로그인 성공");
-            console.log("[TEST-2] JWT 존재:", !!result.access_token);
+            // 개발 중 Access Token 확인용
             // 2. JWT 존재 여부 확인
             if (!result.access_token) {
                 throw new Error("서버에서 JWT를 받지 못했습니다.");
             }
-            // 3. API 응답 구조 확인
-            console.log(
-                "[4] 응답 필드:",
-                Object.keys(result ?? {})
-            );
+
             // 7. JWT 확인
             console.log(
                 "[Google] JWT 발급 여부:",
                 !!result.access_token
             );
+            // 개발용: Access Token을 클립보드에 복사
+            if (__DEV__ && result.access_token) {
+                await Clipboard.setStringAsync(result.access_token);
+                console.log("[Google] Access Token 클립보드 복사 완료");
+            }
+            console.log(result.access_token);
+
 
             // 8. JWT 저장
-            console.log("[Google] JWT 저장 함수 호출");
-
             if (!result.access_token || !result.refresh_token) {
                 throw new Error("인증 토큰을 받지 못했습니다.");
             }
 
             await saveAuthTokens(result);
 
-            console.log("[Google] JWT 저장 처리 완료");
-
             // 9. 사용자 이름 표시
-            const displayName = googleName || result.user.nickname;
+            // const displayName = googleName || result.user.nickname;
 
             // 10. 로그인 결과 확인
             // console.log("Lenary 로그인 성공");
@@ -165,3 +162,4 @@ export function useGoogleLogin() {
         isLoading,
     };
 }
+
