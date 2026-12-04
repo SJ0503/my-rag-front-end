@@ -15,7 +15,6 @@ import { loginWithGoogle } from "@/services/authApi";
 import { router } from "expo-router";
 
 import { saveAuthTokens } from "@/storage/authStorage";
-import * as Clipboard from "expo-clipboard";
 
 // Google 로그인 설정 여부
 let isConfigured = false;
@@ -88,11 +87,7 @@ export function useGoogleLogin() {
                 "[Google] JWT 발급 여부:",
                 !!result.access_token
             );
-            // 개발용: Access Token을 클립보드에 복사
-            if (__DEV__ && result.access_token) {
-                await Clipboard.setStringAsync(result.access_token);
-                console.log("[Google] Access Token 클립보드 복사 완료");
-            }
+           
             console.log(result.access_token);
 
 
